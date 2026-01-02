@@ -1,0 +1,311 @@
+Detailed Node_exporter,  Prometheus and grafana documentation
+
+The Architecture overview of this project
+
+Server Metrics → Node Exporter (9100)
+               ↓
+          Prometheus (9090)
+               ↓
+            Grafana (Dashboards & Alerts)
+
+Tools Used
+
+Tool	             Purpose
+Node Exporter	     Exposes system-level metrics
+Prometheus	     Scrapes, stores, and queries metrics
+Grafana              Visualizes metrics using dashboards
+system         	     Service management
+Ubuntu Linux	     Operating system
+
+STEP 1 :Prerequisites
+
+System Update
+
+Before installation, update the system packages:
+
+"sudo apt update"
+"sudo apt upgrade -y"
+
+STEP 2:Install and Configure Node Exporter
+
+Node Exporter collects system-level metrics and exposes them on port 9100.
+
+"cd /tmp
+wget https://github.com/prometheus/node_exporter/releases/latest/download/node_exporter-1.10.2.linux-amd64.tar.gz"
+
+Extract the file:
+
+"tar -xvf node_exporter-1.10.2.linux-amd64.tar.gz"
+
+Move the Binary:
+
+"sudo mv node_exporter-1.10.2.linux-amd64/node_exporter /usr/local/bin/"
+
+Verify installation:
+
+"node_exporter --version"
+
+The expected output as in my case was,:
+"node_exporter, version 1.10.2", This confirms the binary is correctly installed and executable.
+
+The version is subject to change as it depends on the version available as at when downloading.
+
+Next run Node Exporter as a Service
+
+Running Node Exporter manually is not reliable. As an SRE, services should:
+
+-Run in the background
+
+-Start automatically on boot
+
+-Restart if they crash
+
+
+Create a Dedicated User
+
+"sudo useradd --no-create-home --shell /usr/sbin/nologin node_exporter"
+
+Create a systemd Service
+
+"sudo nano /etc/systemd/system/node_exporter.service"
+
+Paste the following:
+
+[Unit]
+Description=Node Exporter
+After=network.target
+
+[Service]
+User=ojua-shalom
+Type=simple
+ExecStart=/usr/local/bin/node_exporter
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+
+Note:
+User=ojua-shalom was intentionally used because the binary is owned by this user.
+
+Next is to save and exit:
+Save and exit:
+
+CTRL + O
+
+ENTER
+
+CTRL + X
+
+Enable and Start the Service
+
+"sudo systemctl daemon-reload"
+"sudo systemctl enable node_exporter"
+"sudo systemctl start node_exporter"
+
+Check Service Status
+
+"systemctl status node_exporter"
+
+You should see:
+
+Active: active (running) in green
+
+Verify metrics Endpoint
+
+"curl http://localhost:9100/metrics"
+
+If metrics are displayed, Node Exporter is working correctly.
+
+STEP 3: Install and Configure Prometheus
+ Prometheus scrapes metrics from Node Exporter and stores them for querying.
+
+Create Prometheus User
+
+"sudo useradd --no-create-home --shell /bin/false prometheus"
+
+Download Prometheus
+
+"cd /tmp
+wget https://github.com/prometheus/prometheus/releases/download/v2.50.0/prometheus-2.50.0.linux-amd64.tar.gz"
+
+Extract Prometheus
+
+"tar xvf prometheus-2.50.0.linux-amd64.tar.gz"
+"cd prometheus-2.50.0.linux-amd64"
+
+Contents include:
+
+prometheus (binary)
+
+promtool
+
+prometheus.yml
+
+consoles/
+
+console_libraries/
+
+Move Files to Proper Locations
+
+# Move binaries
+sudo mv prometheus /usr/local/bin/
+sudo mv promtool /usr/local/bin/
+
+# Create directories
+sudo mkdir /etc/prometheus
+sudo mkdir /var/lib/prometheus
+
+# Move config and consoles
+sudo mv prometheus.yml /etc/prometheus/
+sudo mv consoles /etc/prometheus/
+sudo mv console_libraries /etc/prometheus/
+
+Set Ownership
+
+**"**sudo chown -R prometheus:prometheus /etc/prometheus /var/lib/prometheus"
+:sudo chown prometheus:prometheus /usr/local/bin/prometheus /usr/local/bin/promtool"
+
+STEP 4:Create Prometheus systemd Service
+
+"sudo nano /etc/systemd/system/prometheus.service"
+
+Paste the following:
+
+[Unit]
+Description=Prometheus
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=prometheus
+Group=prometheus
+Type=simple
+ExecStart=/usr/local/bin/prometheus \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/var/lib/prometheus \
+  --web.listen.address=0.0.0.0:9090
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+
+Save and Exit.
+
+STEP 5: Configure Prometheus Scraping
+
+Edit the Prometheus config file:
+
+"sudo nano /etc/prometheus/prometheus.yml"
+
+Add or confirm the following in yaml:
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'node_exporter'
+    static_configs:
+      - targets: ['localhost:9100']
+
+STEP 6: Start and Enable Prometheus
+
+"sudo systemctl daemon-reload"
+"sudo systemctl start prometheus"
+"sudo systemctl enable prometheus"
+
+Check Status
+
+"sudo systemctl status prometheus"
+You should see:
+"Active: active (running)"
+
+Confirm Listening Port
+
+"sudo ss -tulnp | grep 9090"
+"sudo lsof -i :9090"
+
+STEP 7: Access Prometheus UI
+
+Open your browser and visit:
+
+" http://localhost:9090"
+
+You should see the Prometheus dashboard.
+At this point:
+
+Prometheus is scraping Node Exporter
+
+Metrics are being stored successfully
+
+The system is ready for visualization with Grafana
+
+Grafana
+
+Step by step on how to install and setup Grafana for Visuals
+
+First thing is to upgrade the Linux server and  install dependencies
+
+1. Install dependencies
+
+  "sudo apt update" \& "sudo apt install -y software-properties-common wget"
+
+2. Add Grafana GPG key and repo:
+
+  "wget -q -O - https://packages.grafana.com/gpg.key | sudo apt-key add -
+
+  "echo "deb https://packages.grafana.com/oss/deb stable main" | sudo tee /etc/apt/sources.list.d/grafana.list"
+
+3. Update package list:
+
+  "sudo apt update"
+
+
+4.Next is to install Grafana
+
+ "sudo apt install -y Grafana"
+
+To enable the Grafana, start it and also check the status.
+
+5. To enable it:
+
+  " sudo systemctl daemon-reload"
+
+  "sudo systemctl enable grafana-server"
+
+6. To start the service
+
+  "sudo systemctl start grafana-server"
+
+7. To check the status of the service
+
+  " sudo systemctl status grafana-server"
+
+The Active: active (running), should be showing in green as it signifies Grafana has been installed and running properly.
+
+Next is to check and open Grafana UI
+
+8. Open the browser on the host machine:
+
+  http://<vm-ip>:3030
+
+User will be prompted to input the *Default login :admin/admin*
+
+User should change password, when prompted.
+
+To connect Grafana to the Data source(Prometheus and node\_exporter)
+
+i.  Go to the gear icon, click on configuration
+
+ii. Click on Data source.
+
+To add Prometheus to the data
+
+iii. Click on *Add data source* and select **Prometheus**
+
+iv. Configure the ***URL;*** http://*localhost:9090*
+
+v. Click "Save \& Test"
